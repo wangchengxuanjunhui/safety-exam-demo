@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安全培训考试系统 · 在线演示</title>
+<style>
+:root{--c:#0f5a45;--b:#e8f1ee}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;color:#1c2b27;background:#f4f7f6}
+header{background:var(--c);color:#fff;padding:18px 20px}
+header h1{margin:0;font-size:20px}
+header p{margin:6px 0 0;font-size:13px;opacity:.85}
+main{max-width:860px;margin:18px auto;padding:0 14px}
+.card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 1px 4px #0001;margin-bottom:14px}
+input,select,button{font:inherit}
+input[type=text]{padding:8px 10px;border:1px solid #cfd9d5;border-radius:8px;width:150px}
+button{background:var(--c);color:#fff;border:0;border-radius:8px;padding:9px 18px;cursor:pointer}
+button.ghost{background:#fff;color:var(--c);border:1px solid var(--c)}
+button:disabled{opacity:.5;cursor:default}
+.q{padding:12px 0;border-bottom:1px solid #eef2f0}
+.q:last-child{border-bottom:0}
+.q h3{font-size:15px;margin:0 0 8px}
+.q label{display:block;padding:6px 8px;border-radius:6px;cursor:pointer}
+.q label:hover{background:#f2f7f5}
+.q.right{background:#eef9f1;border-radius:8px;padding-left:8px}
+.q.wrong{background:#fdf0ef;border-radius:8px;padding-left:8px}
+.ans{color:#0f5a45;font-size:13px;margin-top:6px}
+.ans.bad{color:#b42318}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;color:var(--c)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid #e6ece9;padding:7px 8px;text-align:left}
+.tag{display:inline-block;background:var(--b);color:var(--c);border-radius:6px;padding:1px 7px;font-size:12px;margin-right:6px}
+.ok{color:#0f5a45;font-weight:700}
+.bad{color:#b42318;font-weight:700}
+.muted{color:#5d6f69;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>安全培训考试系统 · 在线演示</h1>
+  <p>Excel 题库 · 随机组卷 · 限时考试 · 自动判分 · 成绩台账导出</p>
+</header>
+<main id="app"></main>
+<script>
+const BANK = [
+  {id:1,type:'single',q:'安全带使用前应先检查什么？',opts:['颜色是否好看','标签、缝线、织带和挂钩是否完好','是否沾灰','品牌是否进口'],ans:1,ex:'安全带要检查标签、缝线、织带、挂钩等部件有无破损、磨损、变形。'},
+  {id:2,type:'single',q:'灭火器压力表指针指向绿区表示？',opts:['压力偏低','压力正常','压力偏高','已失效'],ans:1,ex:'绿区表示压力正常，可正常使用，要定期检查。'},
+  {id:3,type:'single',q:'发现有人触电，首先应做什么？',opts:['用手直接拉人','切断电源或用绝缘物使其脱离','先拍照报告','泼水降温'],ans:1,ex:'先断电或用干燥木棍等绝缘物使触电者脱离电源，再施救。'},
+  {id:4,type:'single',q:'有限空间作业前必须执行的顺序是？',opts:['先作业、再通风','先通风、再检测、后作业','先检测、再通风、后作业','直接进入'],ans:1,ex:'有限空间作业必须遵循「先通风、再检测、后作业」。'},
+  {id:5,type:'single',q:'动火作业前必须办理？',opts:['口头发票','动火作业许可证','请假条','出门证'],ans:1,ex:'动火作业必须办理动火作业许可证，并落实监火人和防火措施。'},
+  {id:6,type:'single',q:'高处作业是指坠落高度基准面多少米及以上的作业？',opts:['1米','2米','3米','5米'],ans:1,ex:'按规定，坠落高度基准面 2 米及以上有可能坠落的高处进行的作业为高处作业。'},
+  {id:7,type:'multi',q:'下列属于个人防护用品的有？',opts:['安全帽','安全带','防护手套','办公转椅'],ans:[0,1,2],ex:'安全帽、安全带、防护手套均属于个人防护用品。'},
+  {id:8,type:'multi',q:'应急演练一般包括哪些环节？',opts:['演练准备','演练实施','总结评估','写总结宣传稿'],ans:[0,1,2],ex:'演练一般包括准备、实施和总结评估三个环节。'}
+];
+const PASS = 60, TOTAL_TIME = 600; // 10 分钟
+let state = {phase:'intro', questions:[], answers:{}, left:TOTAL_TIME, name:'', dept:''};
+let timer = null;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function pickQuestions(){
+  const singles = shuffle(BANK.filter(q=>q.type==='single')).slice(0,3);
+  const multis = shuffle(BANK.filter(q=>q.type==='multi')).slice(0,2);
+  return shuffle([...singles, ...multis]);
+}
+
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+function fmt(t){const m=Math.floor(t/60),s=t%60;return m+':'+String(s).padStart(2,'0');}
+
+function render(){
+  const app = $('#app');
+  if(state.phase==='intro'){
+    app.innerHTML = `<div class="card">
+      <h2 style="margin-top:0">开始考试</h2>
+      <p class="muted">本次随机抽题：单选 3 题 + 多选 2 题，每题 20 分；满分 100 分，60 分及格，限时 10 分钟。</p>
+      <div class="bar">
+        <label>姓名 <input id="name" type="text" placeholder="张三" value="${esc(state.name)}"></label>
+        <label>部门 <input id="dept" type="text" placeholder="安全部" value="${esc(state.dept)}"></label>
+        <button id="start">开始考试</button>
+      </div>
+      <p class="muted" style="margin-bottom:0">提示：本演示全部在浏览器本地运行，不联网，数据只保存在本机。</p>
+    </div>
+    ${ledgerCard()}`;
+    $('#start').onclick = () => {
+      state.name = $('#name').value.trim() || '匿名';
+      state.dept = $('#dept').value.trim() || '未填';
+      state.questions = pickQuestions();
+      if (state.questions.length === 0) return alert('题库为空');
+      state.answers = {}; state.left = TOTAL_TIME; state.phase='exam';
+      render();
+      timer = setInterval(()=>{ state.left--; const t=$('#timer'); if(t) t.textContent = fmt(Math.max(0,state.left)); if(state.left<=0){ clearInterval(timer); submit(); } }, 1000);
+    };
+    return;
+  }
+  if(state.phase==='exam'){
+    const qs = state.questions.map((q,i)=>{
+      const input = q.type==='single'
+        ? q.opts.map((o,j)=>`<label><input type="radio" name="q${q.id}" data-q="${q.id}" value="${j}"> ${esc(o)}</label>`).join('')
+        : q.opts.map((o,j)=>`<label><input type="checkbox" name="q${q.id}" data-q="${q.id}" value="${j}"> ${esc(o)}</label>`).join('');
+      return `<div class="q"><h3>${i+1}. ${esc(q.q)} <span class="tag">${q.type==='single'?'单选':'多选'}</span></h3>${input}</div>`;
+    }).join('');
+    app.innerHTML = `<div class="card">
+      <div class="bar" style="justify-content:space-between">
+        <span>考生：<b>${esc(state.name)}</b>（${esc(state.dept)}）</span>
+        <span>剩余时间 <span class="timer" id="timer">${fmt(state.left)}</span></span>
+      </div>
+    </div>
+    <div class="card">${qs}</div>
+    <div class="card bar" style="justify-content:space-between">
+      <span class="muted">本演示为本地静态页面，答题记录保存在本机浏览器。</span>
+      <button id="submit">交卷</button>
+    </div>`;
+    $('#submit').onclick = submit;
+    app.addEventListener('change', e=>{
+      const el = e.target; const qid = +el.dataset.q; if(!qid) return;
+      const q = BANK.find(x=>x.id===qid);
+      if(q.type==='single'){ state.answers[qid] = +el.value; }
+      else { const arr = [...document.querySelectorAll(`input[data-q="${qid}"]:checked`)].map(x=>+x.value); state.answers[qid]=arr; }
+    });
+    return;
+  }
+  if(state.phase==='result'){
+    let score = 0, full = 100;
+    const detail = state.questions.map((q,idx)=>{
+      const a = state.answers[q.id];
+      let ok = false, part = 0;
+      if(q.type==='single'){ ok = a===q.ans; }
+      else { const sa = new Set(q.ans), ua = new Set(a||[]);
+        const wrong = [...ua].some(x=>!sa.has(x));
+        if(!wrong && ua.size>0){ part = ua.size===sa.size?1:0.5; ok = part===1; } }
+      return {q, a, ok, part};
+    });
+    // 加权：单选 20 分×3，多选 20 分×2 → 共 100
+    const singleScore = detail.filter(d=>d.q.type==='single').reduce((s,d)=>s+(d.ok?20:0),0);
+    const multiScore = detail.filter(d=>d.q.type==='multi').reduce((s,d)=>s+(d.part*20),0);
+    score = Math.round(singleScore + multiScore);
+    const pass = score>=PASS;
+    const rows = detail.map((d,i)=>{
+      const q=d.q; const userTxt = d.a==null||d.a===''?'（未答）':(q.type==='single'? q.opts[d.a] : (d.a||[]).map(x=>q.opts[x]).join('、'));
+      const rightTxt = q.type==='single'? q.opts[q.ans] : q.ans.map(x=>q.opts[x]).join('、');
+      return `<div class="q ${d.ok?'right':'wrong'}">
+        <h3>${i+1}. ${esc(q.q)} <span class="tag">${d.ok?'正确':'错误'}</span></h3>
+        <div>你的答案：${esc(userTxt)} ｜ 正确答案：${esc(rightTxt)}</div>
+        <div class="ans ${d.ok?'':'bad'}">解析：${esc(q.ex)}</div>
+      </div>`;
+    }).join('');
+    const rec = {name:state.name, dept:state.dept, score, pass, time:new Date().toLocaleString()};
+    saveRecord(rec);
+    app.innerHTML = `<div class="card">
+      <h2 style="margin-top:0">成绩：<span class="${pass?'ok':'bad'}">${score} 分</span> ${pass?'· 通过':'· 未通过'}</h2>
+      <p class="muted">考生：${esc(state.name)}（${esc(state.dept)}） · 满分 100 · 及格 ${PASS}</p>
+      <div class="bar"><button id="again">再考一次</button></div>
+    </div>
+    <div class="card"><h3 style="margin-top:0">错题与解析</h3>${rows}</div>
+    ${ledgerCard()}`;
+    $('#again').onclick = ()=>{ state.phase='intro'; render(); };
+    return;
+  }
+}
+
+function saveRecord(rec){
+  try{ const k='safety_exam_ledger'; const list=JSON.parse(localStorage.getItem(k)||'[]'); list.unshift(rec); localStorage.setItem(k, JSON.stringify(list.slice(0,200))); }catch(e){}
+}
+function getRecords(){ try{ return JSON.parse(localStorage.getItem('safety_exam_ledger')||'[]'); }catch(e){ return []; } }
+function ledgerCard(){
+  const list = getRecords();
+  const rows = list.slice(0,10).map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${r.score}</td><td class="${r.pass?'ok':'bad'}">${r.pass?'通过':'未通过'}</td><td>${esc(r.time)}</td></tr>`).join('');
+  return `<div class="card">
+    <h3 style="margin-top:0">成绩台账（本机）</h3>
+    ${list.length?`<table><thead><tr><th>姓名</th><th>部门</th><th>得分</th><th>是否通过</th><th>时间</th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="muted">还没有记录，考一次就会出现。</p>'}
+    <div class="bar" style="margin-top:10px"><button class="ghost" id="csv">导出 CSV</button><button class="ghost" id="clear">清空台账</button></div>
+  </div>`;
+}
+document.addEventListener('click', e=>{
+  if(e.target.id==='csv'){
+    const list=getRecords(); if(!list.length) return alert('暂无记录');
+    const head='姓名,部门,得分,是否通过,时间\n';
+    const csv='\ufeff'+head+list.map(r=>[r.name,r.dept,r.score,r.pass?'是':'否',r.time].join(',')).join('\n');
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='成绩台账.csv'; a.click();
+  }
+  if(e.target.id==='clear'){ localStorage.removeItem('safety_exam_ledger'); render(); }
+});
+
+function submit(){
+  if(state.phase!=='exam') return;
+  clearInterval(timer);
+  // 检查未答题
+  const unanswered = state.questions.filter(q=>{const a=state.answers[q.id]; return a==null||(Array.isArray(a)&&a.length===0);});
+  if(unanswered.length){ if(!confirm(`还有 ${unanswered.length} 题未作答，确定交卷？`)) { timer = setInterval(()=>{ state.left--; if(state.left<=0){ clearInterval(timer); submit(); } },1000); return; } }
+  state.phase='result'; render();
+}
+render();
+</script>
+</body>
+</html>
